@@ -9,7 +9,7 @@ release's notes, and the Marketplace shows them before an update. Changes
 that are not released yet go under `## Unreleased`. CONTRIBUTING.md has the
 steps.
 
-## Unreleased
+## 0.1.0 — 2026-12-01
 
 The first release.
 
