@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
@@ -18,11 +19,13 @@ from .common import (
     NODE04,
     NODES,
     cluster_unique_id,
+    heard,
     load,
     mock_cluster,
     node_unique_id,
     stats,
     view,
+    view_hearing,
 )
 
 
@@ -85,6 +88,23 @@ async def test_diverged_settings(
     assert _state(hass, cluster_unique_id("shared_settings")).state == STATE_ON
 
 
+async def test_heard_board_does_not_flag_settings(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A new board the leader hears, untrusted, with settings of its own."""
+    await _setup(
+        hass,
+        mock_config_entry,
+        aioclient_mock,
+        overrides={
+            (NODE01, "/api/cluster/status"): (200, view_hearing(NODE01, heard()))
+        },
+    )
+    assert _state(hass, cluster_unique_id("shared_settings")).state == STATE_OFF
+
+
 async def test_failing_renewal(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -131,6 +151,28 @@ async def test_failing_upstream(
     upstreams = _state(hass, node_unique_id(NODE02, "upstreams"))
     assert upstreams.state == STATE_ON
     assert upstreams.attributes["failing"] == 1
+
+
+@pytest.mark.parametrize(("consec", "down"), [(1, 0), (2, 5)])
+async def test_one_or_two_failures_are_no_problem(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    consec: int,
+    down: int,
+) -> None:
+    """The node retries such an upstream within minutes; its health stays OK."""
+    blip = copy.deepcopy(stats(NODE02))
+    blip["upstream_health"][0].update({"consec_failures": consec, "down_s": down})
+    await _setup(
+        hass,
+        mock_config_entry,
+        aioclient_mock,
+        overrides={(NODE02, "/api/stats"): (200, blip)},
+    )
+    upstreams = _state(hass, node_unique_id(NODE02, "upstreams"))
+    assert upstreams.state == STATE_OFF
+    assert upstreams.attributes["failing"] == 0
 
 
 async def test_member_not_listed_is_offline(

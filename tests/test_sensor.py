@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .common import (
+    HEARD_ID,
     NODE01,
     NODE02,
     NODE04,
@@ -18,11 +19,13 @@ from .common import (
     Clock,
     cluster_unique_id,
     config,
+    heard,
     load,
     mock_cluster,
     node_unique_id,
     refresh_all,
     stats,
+    view_hearing,
 )
 
 
@@ -62,6 +65,29 @@ async def test_term_disabled_by_default(
     entry = er.async_get(hass).async_get(entity_id)
     assert entry is not None
     assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+async def test_heard_board_is_not_a_member(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A new board the leader hears but cannot verify: no count, no entities."""
+    mock_cluster(
+        aioclient_mock,
+        overrides={
+            (n, "/api/cluster/status"): (200, view_hearing(n, heard())) for n in NODES
+        },
+    )
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _state(hass, cluster_unique_id("members")) == "3"
+    entries = er.async_entries_for_config_entry(
+        er.async_get(hass), mock_config_entry.entry_id
+    )
+    assert entries
+    assert not [e.unique_id for e in entries if HEARD_ID in e.unique_id]
 
 
 async def test_blocked_ratio_over_the_cluster(

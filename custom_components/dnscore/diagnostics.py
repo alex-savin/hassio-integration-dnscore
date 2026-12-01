@@ -79,7 +79,8 @@ def _names(entry: DnscoreConfigEntry) -> set[str]:
     data = entry.runtime_data.cluster.data
     if data is not None:
         found.update((data.config.server_name, data.config.host_name))
-        for member in data.cluster.members:
+        # Heard nodes too: they are in the raw answers diagnostics include.
+        for member in (*data.cluster.members, *data.cluster.heard):
             found.update((member.host_name or "", member.ip, member.node_id))
         if data.shared.tls is not None:
             found.update(data.shared.tls.hostnames)
