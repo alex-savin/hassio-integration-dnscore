@@ -35,3 +35,9 @@ The first release.
   you to sign in again.
 - **Diagnostics** with tokens, names and addresses removed.
 - DNS Core's icon and logo.
+- **Only members count.** A new board the cluster hears but has not yet
+  joined or adopted is not counted in members online, does not mark the
+  cluster's shared settings as a problem, and is not read as a node.
+- **An upstream counts as failing after three failed queries in a row**, as
+  DNS Core's own health check judges it. A single failure, which DNS Core
+  retries within minutes, no longer shows a problem.

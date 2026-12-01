@@ -21,6 +21,11 @@ _CLOCK_FLOOR = 1_700_000_000
 # A member that is not in a cluster reports this member ID.
 _NO_MEMBER_ID = "0" * 16
 
+# Consecutive failed queries before an upstream counts as failing: the node's
+# own health check uses the same number. One or two are normal: a node retries
+# an upstream that failed once within minutes, and a success clears the count.
+UPSTREAM_FAILING_AFTER = 3
+
 
 def _obj(data: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
@@ -240,8 +245,14 @@ class UpstreamHealth:
 
     @property
     def failing(self) -> bool:
-        """The upstream is failing now: down, or its last queries failed."""
-        return self.down_s > 0 or self.consec_failures > 0
+        """The upstream is failing now, as the node's health check judges it.
+
+        UPSTREAM_FAILING_AFTER failed queries in a row. A single failure, or a
+        breaker that skips the upstream for a few seconds after two, is not:
+        it clears without anyone acting, and reporting it showed a problem for
+        minutes at a time several times a day.
+        """
+        return self.consec_failures >= UPSTREAM_FAILING_AFTER
 
     @classmethod
     def from_dict(cls, data: Any) -> UpstreamHealth:
@@ -526,6 +537,7 @@ class ClusterMember:
     serving: bool
     stands: bool
     trusted: bool
+    pending: bool
     config_state: str
     config_generation: int
     filter_version_hash: str
@@ -546,6 +558,19 @@ class ClusterMember:
         """The member has a network (only the answering node can say otherwise)."""
         return self.status == "online"
 
+    @property
+    def counts(self) -> bool:
+        """A member of the cluster, not only a node it hears.
+
+        A node lists every board it hears. One whose messages do not verify
+        (a new board with another password or key) or that waits to be
+        adopted is not a member: counted, it raised the member count and,
+        with its own settings, flagged the cluster's shared settings.
+        A node that sends no `trusted` (older DNS Core) has every node it
+        lists counted, as before.
+        """
+        return self.is_self or (self.trusted and not self.pending)
+
     @classmethod
     def from_dict(cls, data: Any, *, is_self: bool = False) -> ClusterMember:
         """Build from one member of `active_nodes`."""
@@ -563,6 +588,7 @@ class ClusterMember:
             serving=_bool(d, "serving", default=True),
             stands=_bool(d, "stands", default=True),
             trusted=_bool(d, "trusted", default=True),
+            pending=_bool(d, "pending", default=False),
             config_state=_str(d, "config_state"),
             config_generation=_int(d, "config_generation"),
             filter_version_hash=_str(d, "filter_version_hash"),
@@ -589,7 +615,10 @@ class ClusterStatus:
     isolated: bool
     syncing: bool
     members: tuple[ClusterMember, ...]
-    raw: dict[str, Any] = field(repr=False, compare=False)
+    # Nodes the answering one hears that are not members (see
+    # ClusterMember.counts): a new board not yet joined or adopted.
+    heard: tuple[ClusterMember, ...] = ()
+    raw: dict[str, Any] = field(repr=False, compare=False, default_factory=dict)
 
     @property
     def self_member(self) -> ClusterMember | None:
@@ -627,10 +656,12 @@ class ClusterStatus:
         """Build from the route's JSON."""
         d = _obj(data)
         members: list[ClusterMember] = []
+        heard: list[ClusterMember] = []
         for index, item in enumerate(_objects(d, "active_nodes")):
             state = _str(item, "config_state")
             is_self = index == 0 and state in ("self", "syncing")
-            members.append(ClusterMember.from_dict(item, is_self=is_self))
+            node = ClusterMember.from_dict(item, is_self=is_self)
+            (members if node.counts else heard).append(node)
         return cls(
             leader=_str(d, "leader"),
             term=_int(d, "term"),
@@ -640,6 +671,7 @@ class ClusterStatus:
             isolated=_bool(d, "isolated"),
             syncing=_bool(d, "syncing"),
             members=tuple(members),
+            heard=tuple(heard),
             raw=d,
         )
 

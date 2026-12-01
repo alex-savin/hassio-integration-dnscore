@@ -152,6 +152,40 @@ def view(node_id: str, *, drop: Iterable[str] = ()) -> dict[str, Any]:
     return data
 
 
+HEARD_ID = "dns-board-new"
+HEARD_IP = "192.0.2.16"
+
+
+def heard(**changes: Any) -> dict[str, Any]:
+    """A board a node hears that is not a member: new, with a key of its own.
+
+    DNS Core lists it with the members, untrusted (its messages do not
+    verify) and with settings of its own.
+    """
+    base = copy.deepcopy(load("cluster_lone.json")["active_nodes"][0])
+    base.update(
+        {
+            "id": HEARD_ID,
+            "ip": HEARD_IP,
+            "member_id": "0123456789abcdef",
+            "config_state": "diverged",
+            "config_generation": 1,
+            "stands": True,
+            "authenticated": False,
+            "trusted": False,
+        }
+    )
+    base.update(changes)
+    return base
+
+
+def view_hearing(node_id: str, *nodes: dict[str, Any]) -> dict[str, Any]:
+    """`view(node_id)`, with more nodes heard after the members."""
+    data = view(node_id)
+    data["active_nodes"].extend(nodes)
+    return data
+
+
 def stats(node_id: str) -> dict[str, Any]:
     """`GET /api/stats` as `node_id` answers it."""
     data = copy.deepcopy(load("stats.json"))

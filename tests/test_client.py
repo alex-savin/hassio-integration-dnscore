@@ -33,11 +33,25 @@ from custom_components.dnscore.pydnscore import (
     ServerConfig,
     Stats,
     TlsStatus,
+    UpstreamHealth,
     build_url,
     epoch_to_datetime,
 )
 
-from .common import NODE01, NODE04, OTA_PASSWORD, TOKEN, device, load, stats, view
+from .common import (
+    HEARD_ID,
+    NODE01,
+    NODE04,
+    NODES,
+    OTA_PASSWORD,
+    TOKEN,
+    device,
+    heard,
+    load,
+    stats,
+    view,
+    view_hearing,
+)
 
 BASE = "https://dns01.example.com"
 
@@ -311,6 +325,41 @@ def test_cluster_model() -> None:
     assert dns01.counters is not None
     assert dns01.counters.queries == 120000
     assert cluster.member("nobody") is None
+
+
+def test_heard_nodes_are_not_members() -> None:
+    """A board a node hears but cannot verify, or one waiting to be adopted."""
+    waiting = heard(id="dns-board-adopt", ip="192.0.2.17", trusted=True, pending=True)
+    cluster = ClusterStatus.from_dict(view_hearing(NODE01, heard(), waiting))
+    assert {m.node_id for m in cluster.members} == set(NODES)
+    assert [m.node_id for m in cluster.heard] == [HEARD_ID, "dns-board-adopt"]
+    assert cluster.member(HEARD_ID) is None
+    assert cluster.self_member is not None
+    assert cluster.self_member.node_id == NODE01
+
+
+def test_nodes_without_trust_flags_count() -> None:
+    """A node that sends no `trusted` (older DNS Core): every node it lists counts."""
+    old = view(NODE01)
+    for node in old["active_nodes"]:
+        node.pop("trusted", None)
+    cluster = ClusterStatus.from_dict(old)
+    assert {m.node_id for m in cluster.members} == set(NODES)
+    assert cluster.heard == ()
+
+
+@pytest.mark.parametrize(
+    ("consec", "down", "failing"),
+    [(0, 0, False), (1, 0, False), (2, 5, False), (3, 10, True), (4, 30, True)],
+)
+def test_upstream_failing_after_three_in_a_row(
+    consec: int, down: int, failing: bool
+) -> None:
+    """As the node's own health check: one or two failures clear on their own."""
+    upstream = UpstreamHealth.from_dict(
+        {"spec": "tls://192.0.2.53", "consec_failures": consec, "down_s": down}
+    )
+    assert upstream.failing is failing
 
 
 def test_lone_node_model() -> None:
