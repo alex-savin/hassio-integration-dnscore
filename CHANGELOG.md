@@ -9,6 +9,18 @@ release's notes, and the Marketplace shows them before an update. Changes
 that are not released yet go under `## Unreleased`. CONTRIBUTING.md has the
 steps.
 
+## 0.1.1 — 2026-12-03
+
+- **A fallback resolver no longer counts as a failing upstream.** DNS Core
+  asks a fallback only when every main resolver has failed. If the fallback
+  fails then too, its count of failures in a row stays until the next such
+  moment, which can be days away, so a node's Upstreams showed a problem
+  while nothing was wrong. Upstreams now counts the main resolvers only, as
+  DNS Core's own health check does; its `upstreams` attribute is how many
+  main resolvers the node has.
+- Ready for Home Assistant 2027.12, which removes `UNDEFINED` and
+  `UndefinedType`: the integration no longer uses them.
+
 ## 0.1.0 — 2026-12-01
 
 The first release.

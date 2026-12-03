@@ -167,10 +167,10 @@ NODE_BINARY_SENSORS: tuple[DnscoreNodeBinaryDescription, ...] = (
         key="upstreams",
         translation_key="upstreams",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        value_fn=lambda d: any(u.failing for u in d.stats.upstreams),
+        value_fn=lambda d: bool(d.stats.failing_upstreams),
         attributes_fn=lambda d: {
-            "failing": sum(1 for u in d.stats.upstreams if u.failing),
-            "upstreams": len(d.stats.upstreams),
+            "failing": len(d.stats.failing_upstreams),
+            "upstreams": len(d.stats.main_upstreams),
         },
     ),
     DnscoreNodeBinaryDescription(

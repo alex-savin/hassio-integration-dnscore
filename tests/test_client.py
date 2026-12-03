@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
+import copy
 from datetime import UTC, datetime
 import json
 
@@ -360,6 +361,34 @@ def test_upstream_failing_after_three_in_a_row(
         {"spec": "tls://192.0.2.53", "consec_failures": consec, "down_s": down}
     )
     assert upstream.failing is failing
+
+
+def test_fallback_upstreams_never_count() -> None:
+    """As the node's own health check: a fallback is asked only when every main one failed."""
+    data = copy.deepcopy(stats(NODE01))
+    data["upstream_health"].append(
+        {
+            "spec": "192.0.2.53",
+            "fallback": True,
+            "queries": 10,
+            "failures": 4,
+            "consec_failures": 4,
+            "last_error": "no_answer",
+        }
+    )
+    result = Stats.from_dict(data)
+    fallback = result.upstreams[-1]
+    assert fallback.fallback
+    assert fallback.failing  # failing in itself, but not a problem for the node
+    assert fallback not in result.main_upstreams
+    assert len(result.main_upstreams) == len(result.upstreams) - 1
+    assert result.failing_upstreams == ()
+
+
+def test_upstream_without_fallback_flag_is_a_main_one() -> None:
+    """Older DNS Core sends no `fallback`."""
+    upstream = UpstreamHealth.from_dict({"spec": "tls://192.0.2.53"})
+    assert not upstream.fallback
 
 
 def test_lone_node_model() -> None:

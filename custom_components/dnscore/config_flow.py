@@ -41,7 +41,6 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
-from homeassistant.helpers.typing import UNDEFINED, UndefinedType
 
 from .const import (
     CONF_KNOWN_URLS,
@@ -214,7 +213,7 @@ class DnscoreConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_local_address(self) -> str | None:
         """The address Home Assistant reaches the node from: the suggested limit."""
-        target: str | UndefinedType = UNDEFINED
+        target: str | None = None
         host = self._host or ""
         try:
             if ipaddress.ip_address(host).version == 4:
@@ -229,6 +228,8 @@ class DnscoreConfigFlow(ConfigFlow, domain=DOMAIN):
             if infos:
                 target = str(infos[0][4][0])
         try:
+            if target is None:
+                return await network.async_get_source_ip(self.hass)
             return await network.async_get_source_ip(self.hass, target)
         except HomeAssistantError:
             return None

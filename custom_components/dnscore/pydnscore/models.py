@@ -242,6 +242,9 @@ class UpstreamHealth:
     consec_failures: int
     down_s: int
     last_error: str
+    # A fallback resolver, asked only when every main one has failed. Older
+    # DNS Core sends no flag: then none is.
+    fallback: bool = False
 
     @property
     def failing(self) -> bool:
@@ -266,6 +269,7 @@ class UpstreamHealth:
             consec_failures=_int(d, "consec_failures"),
             down_s=_int(d, "down_s"),
             last_error=_str(d, "last_error"),
+            fallback=_bool(d, "fallback"),
         )
 
 
@@ -307,6 +311,22 @@ class Stats:
     def clock(self) -> datetime | None:
         """The node's wall clock when it answered (None while unset)."""
         return epoch_to_datetime(self.time)
+
+    @property
+    def main_upstreams(self) -> tuple[UpstreamHealth, ...]:
+        """The resolvers the node asks; the fallbacks are not among them."""
+        return tuple(u for u in self.upstreams if not u.fallback)
+
+    @property
+    def failing_upstreams(self) -> tuple[UpstreamHealth, ...]:
+        """The main resolvers failing now, as the node's own health check counts.
+
+        A fallback never counts. The node asks one only when every main
+        resolver has failed, so after a few failures in such a moment its
+        count of failures in a row stays where it was until the next one, which
+        can be days away, while nothing is wrong.
+        """
+        return tuple(u for u in self.main_upstreams if u.failing)
 
     @classmethod
     def from_dict(cls, data: Any) -> Stats:

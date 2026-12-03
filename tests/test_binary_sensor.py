@@ -153,6 +153,29 @@ async def test_failing_upstream(
     assert upstreams.attributes["failing"] == 1
 
 
+async def test_failing_fallback_is_no_problem(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A fallback that failed in a moment when every main one did, and was not asked since."""
+    data = copy.deepcopy(stats(NODE01))
+    main = len(data["upstream_health"])
+    data["upstream_health"].append(
+        {"spec": "192.0.2.53", "fallback": True, "consec_failures": 4, "down_s": 0}
+    )
+    await _setup(
+        hass,
+        mock_config_entry,
+        aioclient_mock,
+        overrides={(NODE01, "/api/stats"): (200, data)},
+    )
+    upstreams = _state(hass, node_unique_id(NODE01, "upstreams"))
+    assert upstreams.state == STATE_OFF
+    assert upstreams.attributes["failing"] == 0
+    assert upstreams.attributes["upstreams"] == main
+
+
 @pytest.mark.parametrize(("consec", "down"), [(1, 0), (2, 5)])
 async def test_one_or_two_failures_are_no_problem(
     hass: HomeAssistant,
