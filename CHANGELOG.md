@@ -9,6 +9,11 @@ release's notes, and the Marketplace shows them before an update. Changes
 that are not released yet go under `## Unreleased`. CONTRIBUTING.md has the
 steps.
 
+## Unreleased
+
+- Nothing changes in Home Assistant. The integration's own tests run again:
+  they now use the Bluetooth library version that Home Assistant uses.
+
 ## 0.1.1 — 2026-12-03
 
 - **A fallback resolver no longer counts as a failing upstream.** DNS Core

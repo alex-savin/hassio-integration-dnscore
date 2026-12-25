@@ -3,6 +3,12 @@
 # pytest-homeassistant-custom-component, which stopped at 2026.10.4) and
 # pins homeassistant==2026.11.2 itself.
 pytest-homeassistant==2026.11.2
+# Home Assistant's Bluetooth integration pins habluetooth, but its packages
+# do not, so pip takes the newest. habluetooth 10 dropped a function that
+# pytest-homeassistant patches in every test. Raise it together with
+# pytest-homeassistant, to the version in Home Assistant's
+# package_constraints.txt.
+habluetooth==7.1.2
 pytest-cov==7.1.0
 ruff==0.17.6
 mypy==2.4.1
